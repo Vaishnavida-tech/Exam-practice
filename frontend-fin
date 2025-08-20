@@ -1,0 +1,110 @@
+import streamlit as st
+from datetime import date
+from backend_fin import get_transactions, add_transaction, get_business_insights
+
+# --- Page Configuration ---
+st.set_page_config(
+    page_title="Finance: Revenue & Expense Tracker",
+    page_icon="💰",
+    layout="wide"
+)
+
+# --- Title and Description ---
+st.title("💰 Finance: Revenue & Expense Tracker")
+st.markdown("A quick overview of the company's financial health.")
+
+# --- Business Insights Section ---
+st.header("Business Insights")
+insights = get_business_insights()
+
+col1, col2, col3, col4 = st.columns(4)
+
+with col1:
+    st.metric(label="Total Transactions", value=insights['total_count'])
+
+with col2:
+    st.metric(label="Total Revenue", value=f"${insights['total_revenue']:.2f}")
+
+with col3:
+    st.metric(label="Total Expense", value=f"${insights['total_expense']:.2f}")
+
+with col4:
+    net_income_color = "green" if insights['net_income'] >= 0 else "red"
+    st.markdown(f"""
+        <div style="
+            background-color: #f0f2f6; 
+            padding: 1rem; 
+            border-radius: 0.5rem; 
+            border-left: 0.25rem solid {net_income_color};
+        ">
+            <div style="font-size: 0.875rem; color: #555;">Net Income</div>
+            <div style="font-size: 1.5rem; font-weight: bold; color: {net_income_color};">
+                ${insights['net_income']:.2f}
+            </div>
+        </div>
+    """, unsafe_allow_html=True)
+
+st.markdown("---")
+
+# --- Add New Transaction Section ---
+st.header("Add a New Transaction")
+with st.form(key='add_transaction_form', clear_on_submit=True):
+    col_add1, col_add2 = st.columns(2)
+    with col_add1:
+        transaction_date = st.date_input("Date", value=date.today())
+        description = st.text_input("Description")
+    with col_add2:
+        amount = st.number_input("Amount", min_value=0.01, format="%.2f")
+        type = st.selectbox("Type", ["Revenue", "Expense"])
+
+    submit_button = st.form_submit_button(label='Add Transaction')
+
+    if submit_button:
+        if description and amount:
+            success = add_transaction(transaction_date, description, amount, type)
+            if success:
+                st.success("Transaction added successfully!")
+                st.experimental_rerun()
+            else:
+                st.error("Failed to add transaction. Please check the database connection.")
+        else:
+            st.warning("Please fill in all the fields.")
+
+st.markdown("---")
+
+# --- Transaction List & Filtering/Sorting Section ---
+st.header("Transaction List")
+
+# Filtering and Sorting Widgets
+col_filter, col_sort, col_order = st.columns([1, 1, 1])
+
+with col_filter:
+    selected_type = st.selectbox(
+        "Filter by Type",
+        options=["All", "Revenue", "Expense"],
+        index=0
+    )
+
+with col_sort:
+    sort_by_options = ['None', 'amount', 'transaction_date']
+    sort_by = st.selectbox("Sort By", options=sort_by_options, index=2)
+
+with col_order:
+    sort_order_options = ['Descending', 'Ascending']
+    sort_order_selection = st.selectbox("Order", options=sort_order_options)
+    sort_order = 'DESC' if sort_order_selection == 'Descending' else 'ASC'
+
+# Get and display transactions based on filters and sorting
+if sort_by != 'None':
+    df_transactions = get_transactions(
+        transaction_type=selected_type,
+        sort_by=sort_by,
+        order=sort_order
+    )
+else:
+    df_transactions = get_transactions(transaction_type=selected_type)
+
+if not df_transactions.empty:
+    st.dataframe(df_transactions, use_container_width=True, hide_index=True)
+else:
+    st.info("No transactions found. Add some transactions to get started!")
